@@ -1,9 +1,13 @@
+import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import session from 'express-session';
 import models from './models.js';
-import MsIdExpress from 'microsoft-identity-express';
+import * as msIdExpress from 'microsoft-identity-express';
+
+// OLD VERSION API: Use WebAppAuthClientBuilder
+const { WebAppAuthClientBuilder } = msIdExpress;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,50 +17,42 @@ const port = process.env.PORT || 3000;
 
 // Session configuration
 app.use(session({
-    secret: process.env.SESSION_SECRET || 'your-secret-key-change-in-production',
+    secret: process.env.SESSION_SECRET || 'your-secret-key-here-change-in-production',
     resave: false,
     saveUninitialized: false,
     cookie: {
-        secure: process.env.NODE_ENV === 'production', // Use secure cookies in production
-        httpOnly: true,
-        maxAge: 24 * 60 * 60 * 1000 // 24 hours
-    }
+        secure: false, // Set to true if using HTTPS in production
+    },
 }));
 
-// Azure AD Authentication configuration
+// Middleware - must come BEFORE auth initialization so redirect callback can parse request
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Configure Azure AD authentication (OLD VERSION API)
 // Only initialize if all required environment variables are set
-let msid = null;
+let authClient = null;
 if (process.env.CLIENT_ID && process.env.TENANT_ID && process.env.CLIENT_SECRET) {
     const appSettings = {
         appCredentials: {
             clientId: process.env.CLIENT_ID,
             tenantId: process.env.TENANT_ID,
-            clientSecret: process.env.CLIENT_SECRET
+            clientSecret: process.env.CLIENT_SECRET,
         },
         authRoutes: {
-            redirect: process.env.REDIRECT_URI || `/redirect`,
-            unauthorized: "/unauthorized",
-            frontChannelLogout: "/sso_logout"
+            // Use full URI to ensure HTTPS is used on Render
+            redirect: process.env.REDIRECT_URI || '/redirect',
+            unauthorized: '/unauthorized',
         },
-        protectedResources: {
-            graphAPI: {
-                endpoint: "https://graph.microsoft.com/v1.0/me",
-                scopes: ["User.Read"]
-            }
-        }
     };
 
-    // Initialize Azure AD authentication
-    msid = new MsIdExpress.WebAppAuthClientBuilder(appSettings).build();
-    app.use(msid.initialize());
+    authClient = new WebAppAuthClientBuilder(appSettings).build();
+    // Initialize auth routes (OLD VERSION API)
+    app.use(authClient.initialize());
     console.log('Azure AD authentication initialized');
 } else {
     console.warn('Azure AD authentication not configured. CLIENT_ID, TENANT_ID, and CLIENT_SECRET environment variables are required.');
 }
-
-// Middleware
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
 
 // Security headers to prevent XSS attacks
 app.use((req, res, next) => {
@@ -81,25 +77,15 @@ try {
     console.error('Failed to load API v3 routes:', error);
 }
 
-// Authentication routes (only if Azure AD is configured)
-if (msid) {
-    app.get('/signin',
-        msid.signIn({
-            postLoginRedirect: "/",
-        }),
-    );
-
-    app.get('/signout',
-        msid.signOut({
-            postLogoutRedirect: "/",
-        }),
-    );
+// Add sign-in and sign-out routes (OLD VERSION API)
+if (authClient) {
+    app.get('/signin', authClient.signIn({ postLoginRedirect: '/' }));
+    app.get('/signout', authClient.signOut({ postLogoutRedirect: '/' }));
 } else {
     // Placeholder routes if Azure AD is not configured
     app.get('/signin', (req, res) => {
         res.status(503).send('Azure AD authentication is not configured. Please set CLIENT_ID, TENANT_ID, and CLIENT_SECRET environment variables.');
     });
-
     app.get('/signout', (req, res) => {
         req.session.destroy(() => {
             res.redirect('/');

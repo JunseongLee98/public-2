@@ -2,7 +2,10 @@ import mongoose from 'mongoose';
 
 // Connect to MongoDB Atlas - Replace with your actual connection string
 // IMPORTANT: Set MONGODB_URI in your deployment environment, not here!
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://wnstjd98_db_user:%3CSyjs220120%21%3E@cluster0.zoxmbfy.mongodb.net/websharer?retryWrites=true&w=majority';
+// Using direct connection instead of SRV to avoid DNS resolution issues
+// If you get SRV resolution errors, use direct connection format in .env file
+// Note: replicaSet parameter removed - MongoDB will auto-detect the replica set
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://wnstjd98_db_user:5FU0i524FGrtJ8TP@ac-d9lkxxt-shard-00-00.zoxmbfy.mongodb.net:27017,ac-d9lkxxt-shard-00-01.zoxmbfy.mongodb.net:27017,ac-d9lkxxt-shard-00-02.zoxmbfy.mongodb.net:27017/websharer?ssl=true&authSource=admin&retryWrites=true&w=majority';
 
 // Check if MONGODB_URI is set
 if (!process.env.MONGODB_URI) {

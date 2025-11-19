@@ -20,8 +20,21 @@ function sanitizeHTML(html) {
 
 async function getURLPreview(url){
     try {
-        // Fetch the webpage content
-        const response = await fetch(url);
+        // Fetch the webpage content with user-agent to avoid being blocked
+        const response = await fetch(url, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (compatible; WebsiteSharer/1.0; +https://example.com/bot)'
+            }
+        });
+        
+        // Handle rate limiting (429) with helpful message
+        if (response.status === 429) {
+            const retryAfter = response.headers.get('Retry-After');
+            const message = retryAfter 
+                ? `Rate limited. Please try again after ${retryAfter} seconds.`
+                : 'Rate limited. Too many requests. Please wait a moment and try again.';
+            throw new Error(message);
+        }
         
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
@@ -127,6 +140,24 @@ async function getURLPreview(url){
 
     } catch (error) {
         console.error('Error fetching URL preview:', error);
+        
+        // Handle rate limiting errors with a more user-friendly message
+        if (error.message.includes('Rate limited') || error.message.includes('429')) {
+            return `<div style="max-width: 320px; border: solid 2px #ffc107; padding: 15px; text-align: center; border-radius: 12px; background: #fff3cd; color: #856404; margin: 10px auto;">
+                <strong>Rate Limited</strong><br/>
+                The website is temporarily blocking requests. Please wait a moment and try again.
+            </div>`;
+        }
+        
+        // Handle timeout errors
+        if (error.message.includes('timeout') || error.name === 'AbortError') {
+            return `<div style="max-width: 320px; border: solid 2px #ffc107; padding: 15px; text-align: center; border-radius: 12px; background: #fff3cd; color: #856404; margin: 10px auto;">
+                <strong>Request Timeout</strong><br/>
+                The website took too long to respond. Please try again later.
+            </div>`;
+        }
+        
+        // Generic error message
         return `<div style="max-width: 320px; border: solid 2px #dc3545; padding: 15px; text-align: center; border-radius: 12px; background: #f8d7da; color: #721c24; margin: 10px auto;">Error: ${error.message}</div>`;
     }
 }

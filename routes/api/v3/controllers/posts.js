@@ -121,26 +121,31 @@ router.get('/', async (req, res) => {
         const posts = await req.models.Post.find(query).sort({ created_date: -1 });
 
         // For each of the urls, generate the html preview of the webpage
-        let postData = await Promise.all(
-            posts.map(async post => { 
-                try{
-                    const htmlPreview = await getURLPreview(post.url);
-                    return {
-                        description: post.description,
-                        htmlPreview: htmlPreview,
-                        username: post.username,
-                        created_date: post.created_date
-                    };
-                }catch(error){
-                    return {
-                        description: post.description,
-                        htmlPreview: `Error generating preview: ${error.message}`,
-                        username: post.username,
-                        created_date: post.created_date
-                    };
+        // Add delay between requests to avoid rate limiting (429 errors)
+        let postData = [];
+        for (let i = 0; i < posts.length; i++) {
+            const post = posts[i];
+            try {
+                // Add delay between requests to avoid rate limiting (except first request)
+                if (i > 0) {
+                    await new Promise(resolve => setTimeout(resolve, 500)); // 500ms delay
                 }
-            })
-        );
+                const htmlPreview = await getURLPreview(post.url);
+                postData.push({
+                    description: post.description,
+                    htmlPreview: htmlPreview,
+                    username: post.username,
+                    created_date: post.created_date
+                });
+            } catch (error) {
+                postData.push({
+                    description: post.description,
+                    htmlPreview: `Error generating preview: ${error.message}`,
+                    username: post.username,
+                    created_date: post.created_date
+                });
+            }
+        }
 
         // Return an array of json objects
         res.json(postData);
